@@ -180,6 +180,7 @@ agy-mini/
 │   └── gemini-advisor/            # Claude Code /gemini-advisor 技能目录
 ├── demo-project/                  # 验收示例项目（内置 add 函数 bug）
 ├── tests/                         # 回环协议回归测试（免联网、免浏览器）
+├── tools/                         # 开发探针（如多模态注入可行性验证）
 └── AGENTS.md                      # 面向编码 Agent 的迁移指南
 ```
 
