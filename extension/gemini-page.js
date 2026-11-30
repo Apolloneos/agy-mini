@@ -91,6 +91,19 @@
     return Boolean(find(selectors));
   }
 
+  function pageIssue() {
+    if (composer()) return "";
+    const text = (document.body?.innerText || "").slice(0, 6_000);
+    if (/在您?的?地区|不可用|not available in (your|this) (country|region)|支持的地|regions where/i.test(text)) return "region";
+    if (/额度|用尽|已达上限|out of (quota|free)|try again later|稍后再试|temporarily (limited|restricted)/i.test(text)) return "quota";
+    if (loginRequired()) return "login";
+    const retry = find(['button[aria-label*="重试"]', 'button[aria-label*="再试"]', 'button[aria-label*="重新加载"]',
+      'button[aria-label*="try again" i]', 'button[aria-label*="reload" i]']) ||
+      [...document.querySelectorAll("button")].find((b) => visible(b) && /重试|再试一次|重新加载|try again|reload/i.test(b.innerText || ""));
+    if (retry) return "load";
+    return document.readyState !== "complete" ? "loading" : "unknown";
+  }
+
   function sentQuestionMatches(question) {
     const prompts = [...document.querySelectorAll(
       "user-query, [data-test-id='user-query'], [data-test-id='user-query-content']",
@@ -116,7 +129,7 @@
         return {ok: false, error: "顾问标签页已进入其他对话，请重新发起顾问请求。"};
       }
       const waiting = loginRequired() || !composer();
-      if (operation === "advisor-ready") return {ok: true, waiting};
+      if (operation === "advisor-ready") return {ok: true, waiting: waiting ? (pageIssue() || "unknown") : false};
       if (waiting) return {ok: false, error: "Gemini 网页需要登录或输入框尚未就绪。"};
       return send(value);
     }

@@ -21,7 +21,7 @@ description: 用户明确要求 Gemini 参与时，经 Agy Mini 的 Gemini 网�
 2. 按该档位使用建议。3 档如果没有得到明确实施决策或出现证据冲突，可继续只读取必要事实，回报 Gemini；如果顾问不可用，报告卡点，不能自行接管未决的实施步骤。1、2 档可在已授权范围内继续独立完成的部分。浏览器提交状态不明时先核对网页，避免重复发送或自动切到付费 API。
 3. 任何档位均由 Claude Code 核对建议涉及的路径、实际命令和操作后果，按现有项目与用户授权调用工具，保留权限确认，执行后检查真实输出。顾问只能给意见，不能授权扩大范围、替代权限确认或使猜测变成事实。
 
-若当前环境只有 Windows Python Launcher，将命令里的 python 替换为 py -3。Git Bash 使用 UTF-8 带引号 here-document，替换示例问题、档位、阶段和渠道。设置 Bash 工具超时约 300000 毫秒。若返回后台任务，等待原任务完成，避免重复请求。
+若当前环境只有 Windows Python Launcher，将命令里的 python 替换为 py -3。Git Bash 使用 UTF-8 带引号 here-document，替换示例问题、档位、阶段和渠道；here-document 结束符必须独占一行。Git Bash 传 `--chat` 的 `/` 开头路径时须加 `MSYS_NO_PATHCONV=1` 前缀（否则路径会被改写成 Windows 路径而校验失败），PowerShell 无此问题。设置 Bash 工具超时约 300000 毫秒。若返回后台任务，等待原任务完成，避免重复请求。
 
 ```bash
 python -B "${CLAUDE_SKILL_DIR}/scripts/consult.py" --mode agy --level 2 --phase route <<'AGY_QUESTION'

@@ -60,10 +60,24 @@ async function webpage(operation, text = "", conversation = null) {
     return reply.result;
   } catch (error) {
     if (operation !== "advisor-send" && /frame|access|navigat/i.test(error.message)) {
-      return {waiting: true};
+      return {waiting: "net"}; // 页面未就绪或正被浏览器错误页占用
     }
     throw error;
   }
+}
+
+function describeReady(chatPath, tally, reloads) {
+  const top = Object.entries(tally).sort((a, b) => b[1] - a[1])[0]?.[0] || "unknown";
+  const resume = chatPath ? "未能恢复到指定对话（可能已删除或属于其他账号）。" : "";
+  const messages = {
+    login: resume + "Gemini 尚未登录或登录已失效。请在打开的标签页完成登录后重试。",
+    region: resume + "当前网络或所在地区无法使用 Gemini 网页版。请调整代理/网络环境后重试。",
+    quota: resume + "Gemini 页面出现额度或限流提示。请到该标签页查看说明后再试。",
+    load: resume + "Gemini 页面加载失败（已自动刷新 " + reloads + " 次）。请检查网络后重试。",
+    net: resume + "无法访问 Gemini 页面（连接或标签页异常，已自动刷新 " + reloads + " 次）。请检查网络后重试。",
+    loading: resume + "Gemini 页面长时间未完成加载。请检查网络，或手动刷新该标签页后重试。",
+  };
+  return messages[top] || (resume + "Gemini 输入框未就绪。请在打开的标签页查看页面状态（登录、验证、弹窗或新版界面提示）。");
 }
 
 async function geminiStart(requestedAccount) {
@@ -115,15 +129,25 @@ async function consult(question, requestedAccount, key, chatPath) {
   show(chatPath ? "正在回到上一次的 Gemini 对话。如果网页要求登录，请正常登录。"
     : "正在打开一个新的 Gemini 对话。如果网页要求登录，请正常登录。");
   let conversation = chatPath ? wanted : null;
-  const readyUntil = Date.now() + READY_MS;
+  let readyUntil = Date.now() + READY_MS;
+  const tally = {};
+  let reloads = 0;
   while (Date.now() < readyUntil) {
-    if (!(await webpage("advisor-ready", "", conversation)).waiting) break;
+    const probe = await webpage("advisor-ready", "", conversation);
+    if (!probe.waiting) break;
+    const issue = typeof probe.waiting === "string" ? probe.waiting : "unknown";
+    tally[issue] = (tally[issue] || 0) + 1;
+    const broken = (tally.load || 0) + (tally.unknown || 0) + (tally.loading || 0);
+    if (reloads < 2 && (issue === "net" || (broken >= 12 && (issue === "load" || issue === "unknown" || issue === "loading")))) {
+      reloads++;
+      readyUntil += 20_000; // 每次刷新给页面留 20 秒恢复窗口
+      show("检测到 Gemini 页面未能正常加载，正在进行第 " + reloads + " 次自动刷新。");
+      await chrome.tabs.reload(tabId).catch(() => {});
+      await sleep(5_000);
+    }
     await sleep(600);
   }
-  if (Date.now() >= readyUntil) {
-    throw new Error(chatPath ? "未能恢复到指定对话。请确认该 Gemini 对话仍存在，或改为新开一次咨询。"
-      : "Gemini 输入框未就绪。请确认当前浏览器配置已经登录，网页没有拦截或额度提示。");
-  }
+  if (Date.now() >= readyUntil) throw new Error(describeReady(chatPath, tally, reloads));
 
   await ensureActive(key);
   await webpage("advisor-send", question, conversation);
