@@ -1,0 +1,166 @@
+const BASE = "http://127.0.0.1:8766/advisor";
+const GEMINI = "https://gemini.google.com/";
+const WAIT_MS = 170_000;
+const READY_MS = 65_000;
+const STABLE_MS = 2_600;
+const byId = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let tabId = null;
+let cancelled = false;
+let completed = false;
+
+function show(text, error = false) {
+  const status = byId("advisor-status");
+  status.textContent = text;
+  status.classList.toggle("alert", error);
+}
+
+async function broker(path, key, body = {}) {
+  const response = await fetch(BASE + path, {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "X-Agy-Advisor": key},
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(5_000),
+  });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || "本地顾问通道暂时不可用。");
+  return payload;
+}
+
+async function checkTab() {
+  let tab;
+  try {
+    tab = await chrome.tabs.get(tabId);
+  } catch {
+    throw new Error("本次顾问的 Gemini 标签页已关闭。请重新发起请求。");
+  }
+  if (cancelled) throw new Error("已取消顾问等待。");
+  return tab;
+}
+
+async function webpage(operation, text = "", conversation = null) {
+  const tab = await checkTab();
+  if (!tab.url?.startsWith(GEMINI)) {
+    if (operation === "advisor-ready") return {waiting: true};
+    throw new Error("Gemini 标签页已离开当前对话，已停止接收本次回复。");
+  }
+  if (tab.status === "loading" && operation !== "advisor-send") return {waiting: true};
+  try {
+    await chrome.scripting.executeScript({target: {tabId}, files: ["gemini-page.js"]});
+    const [reply] = await chrome.scripting.executeScript({
+      target: {tabId},
+      func: (kind, question, expected) => globalThis.agyGeminiPage(kind, question, expected),
+      args: [operation, text, conversation],
+    });
+    if (!reply?.result?.ok) throw new Error(reply?.result?.error || "无法读取 Gemini 网页。");
+    return reply.result;
+  } catch (error) {
+    if (operation !== "advisor-send" && /frame|access|navigat/i.test(error.message)) {
+      return {waiting: true};
+    }
+    throw error;
+  }
+}
+
+async function geminiStart(requestedAccount) {
+  if (typeof requestedAccount === "string" && /^\d{1,3}$/.test(requestedAccount)) {
+    return GEMINI + "u/" + requestedAccount + "/app";
+  }
+  const tabs = await chrome.tabs.query({url: GEMINI + "*"});
+  tabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+  for (const tab of tabs) {
+    const account = new URL(tab.url).pathname.match(/^\/u\/(\d+)\/(?:app|chat)(?:\/|$)/)?.[1];
+    if (account) return GEMINI + "u/" + account + "/app";
+  }
+  return GEMINI + "app";
+}
+
+async function ensureActive(key) {
+  try {
+    await broker("/active", key);
+  } catch {
+    throw new Error("Claude Code 的本次顾问请求已结束或断开。");
+  }
+}
+
+async function consult(question, requestedAccount, key) {
+  const conversationTab = await chrome.tabs.create({url: await geminiStart(requestedAccount), active: true});
+  tabId = conversationTab.id;
+  byId("advisor-focus").disabled = false;
+  byId("advisor-cancel").disabled = false;
+  show("正在打开一个新的 Gemini 对话。如果网页要求登录，请正常登录。");
+  const readyUntil = Date.now() + READY_MS;
+  while (Date.now() < readyUntil) {
+    if (!(await webpage("advisor-ready")).waiting) break;
+    await sleep(600);
+  }
+  if (Date.now() >= readyUntil) {
+    throw new Error("Gemini 输入框未就绪。请确认当前浏览器配置已经登录，网页没有拦截或额度提示。");
+  }
+
+  await ensureActive(key);
+  await webpage("advisor-send", question);
+  show("顾问问题已发送，正在等待 Gemini 网页生成回复。");
+
+  let conversation = null;
+  let stable = "";
+  let since = 0;
+  const deadline = Date.now() + WAIT_MS;
+  let nextCheck = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    if (Date.now() >= nextCheck) {
+      await ensureActive(key);
+      nextCheck = Date.now() + 5_000;
+    }
+    const reply = await webpage("advisor-read", question, conversation);
+    if (reply.matched && reply.conversation) conversation = reply.conversation;
+    if (reply.waiting || !reply.matched || !reply.text) {
+      stable = "";
+    } else if (reply.text !== stable) {
+      stable = reply.text;
+      since = Date.now();
+    } else if (Date.now() - since >= STABLE_MS) {
+      if (stable.length > 24_000) throw new Error("Gemini 网页回复太长。请缩小问题后再试。");
+      return stable;
+    }
+    await sleep(900);
+  }
+  throw new Error("没有等到本次顾问问题的完整回复。请查看 Gemini 对话中的登录、生成或额度状态。");
+}
+
+byId("advisor-focus").addEventListener("click", () => {
+  if (tabId) void chrome.tabs.update(tabId, {active: true}).catch(() => {
+    show("本次顾问的 Gemini 标签页已关闭。", true);
+  });
+});
+byId("advisor-cancel").addEventListener("click", () => { if (!completed) cancelled = true; });
+
+async function run() {
+  const key = location.hash.slice(1);
+  history.replaceState(null, "", location.pathname);
+  if (!/^[\w-]{43}$/.test(key)) {
+    show("没有检测到当前顾问请求。请从 Claude Code 发起。", true);
+    return;
+  }
+  let finishKey;
+  try {
+    const job = await broker("/claim", key);
+    finishKey = job.finishKey;
+    byId("advisor-question").textContent = job.question;
+    byId("advisor-prompt").hidden = false;
+    const reply = await consult(job.question, job.account, finishKey);
+    if (cancelled) throw new Error("已取消顾问等待。");
+    await broker("/finish", finishKey, {reply});
+    show("Gemini 的建议已交回 Claude Code。");
+  } catch (error) {
+    const message = String(error.message || error).slice(0, 1_000);
+    if (finishKey) await broker("/finish", finishKey, {error: message}).catch(() => {});
+    show(message, true);
+  } finally {
+    completed = true;
+    byId("advisor-cancel").disabled = true;
+  }
+}
+
+void run();
+

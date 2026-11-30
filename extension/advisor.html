@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agy Mini · Gemini 顾问</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="advisor.js" defer></script>
+</head>
+<body class="advisor-body">
+  <main class="advisor-sheet">
+    <div class="identity"><span class="logo" aria-hidden="true">✦</span><div><h1>Gemini 顾问</h1><p>Agy Mini · Claude Code</p></div></div>
+    <p id="advisor-status" role="status">正在接收 Claude Code 的顾问请求。</p>
+    <details id="advisor-prompt" class="tool-card" hidden>
+      <summary>发送的顾问问题</summary>
+      <pre id="advisor-question"></pre>
+    </details>
+    <div class="row">
+      <button class="secondary" type="button" id="advisor-focus" disabled>查看 Gemini 对话</button>
+      <button class="secondary" type="button" id="advisor-cancel" disabled>取消等待</button>
+    </div>
+  </main>
+</body>
+</html>

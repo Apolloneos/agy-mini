@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# 运行与测试产物
+*.log
+.env
+.env.*
+_test/
+workspace/
+*.zip
+
+# Windows
+Thumbs.db
+Desktop.ini

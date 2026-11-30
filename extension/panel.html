@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agy Mini</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="markdown.js" defer></script>
+  <script src="panel.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="identity">
+      <span class="logo" aria-hidden="true">✦</span>
+      <div><h1>Agy Mini</h1><p>Gemini 项目助手</p></div>
+      <span id="connection" class="connection">未连接</span>
+      <button id="prompt-open" class="secondary" type="button">提示词</button>
+    </div>
+    <form id="pair-form" class="row pair">
+      <input id="pair-code" type="password" autocomplete="off" placeholder="本地工具配对码" aria-label="本地工具配对码">
+      <button class="secondary" type="submit">连接</button>
+    </form>
+    <div class="row workspace">
+      <div class="project"><span>项目目录</span><strong id="project-name">尚未选择</strong></div>
+      <button type="button" id="pick" class="secondary" disabled>选择文件夹</button>
+    </div>
+    <div id="local-alert" class="alert" role="alert" hidden></div>
+    <div id="browser-alert" class="alert" role="alert" hidden></div>
+  </header>
+  <main id="timeline" aria-label="任务记录" aria-live="polite">
+    <div class="empty" id="intro">
+      <span class="empty-icon" aria-hidden="true">⌘</span>
+      <h2>从一个小任务开始</h2>
+      <p>选一个项目，在下方填写任务。Gemini 提出下一步，侧边栏执行工具并记录结果。</p>
+      <button class="secondary" type="button" id="open-gemini">打开 Gemini</button>
+    </div>
+  </main>
+  <footer>
+    <form id="task-form">
+      <label for="task">任务</label>
+      <textarea id="task" rows="3" placeholder="例如：找出算术测试失败的原因，修复后重新运行测试。"></textarea>
+      <div class="row actions">
+        <button type="button" id="read" class="secondary" disabled>手动读取回复</button>
+        <button type="submit" id="send" class="primary" disabled>发送到 Gemini <span aria-hidden="true">↗</span></button>
+      </div>
+    </form>
+    <div class="row utilities">
+      <button type="button" id="resume-send" class="link" hidden>继续发送</button>
+      <button type="button" id="copy" class="link" disabled>复制待发送内容</button>
+      <button type="button" id="paste" class="link" disabled>手动粘贴回复</button>
+      <button type="button" id="stop" class="link" disabled>结束任务</button>
+    </div>
+    <p id="hint" role="status">在启动窗口找到配对码，再连接本地工具。</p>
+  </footer>
+  <dialog id="prompt-settings">
+    <form id="prompt-form">
+      <h2>任务提示词</h2>
+      <label for="prompt-text">调整 Gemini 的工作方式、项目规则或输出偏好。保存后用于下一次任务。</label>
+      <textarea id="prompt-text" rows="8" maxlength="8000" placeholder="例如：先解释原因再修改，最后用中文列出改动和测试结果。"></textarea>
+      <div class="row actions">
+        <button class="secondary" id="prompt-close" type="button">取消</button>
+        <button class="primary" type="submit">保存提示词</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
