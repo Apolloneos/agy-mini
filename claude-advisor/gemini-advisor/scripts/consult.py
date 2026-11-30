@@ -10,31 +10,28 @@ from urllib import error, request
 import webbrowser
 
 from advisor_bridge import BridgeError, ask_agy
-from delegation import LEVELS, PHASES, read_level, request_text, write_level
+from delegation import FOOTER, LEVELS, PHASES, ROLE, read_level, request_text, write_level
 
 MAX_PROMPT = 16_000
 MAX_REPLY = 24_000
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
 GEMINI_WEB = "https://gemini.google.com/app"
-ROLE = (
-    "你是软件工程顾问。根据已知事实给出建议、关键风险和可验证的下一步。"
-    "证据不足时明确说明缺少什么。你没有当前仓库或终端的访问权限。"
-    "请用自然语言或 Markdown 回复，并且不要声称执行过本地操作。"
-)
 
 
 class AdvisorError(Exception):
     pass
 
 
-def ask_api(question):
+def ask_api(question, level, phase):
     key = os.environ.get("AGY_GEMINI_API_KEY", "").strip()
     model = os.environ.get("AGY_GEMINI_MODEL", "").strip()
     if not key or not re.fullmatch(r"gemini-[a-z0-9][a-z0-9.-]{0,90}", model):
         raise AdvisorError("API 模式需要 AGY_GEMINI_API_KEY 和有效的 AGY_GEMINI_MODEL。")
 
+    name, delegation = LEVELS[level]
+    system = (f"{ROLE}\n\n【模式：{name}】{delegation}\n{PHASES[phase]}\n{FOOTER}")
     payload = {
-        "systemInstruction": {"parts": [{"text": ROLE}]},
+        "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": question}]}],
         "generationConfig": {"maxOutputTokens": 4096},
     }
@@ -106,7 +103,7 @@ def ask_browser(question, wait_seconds):
     ttk.Label(frame, text="发给 Gemini 的问题").grid(row=1, sticky="w", pady=(12, 4))
     prompt = tk.Text(frame, height=9, wrap="word", undo=True)
     prompt.grid(row=2, column=0, sticky="nsew")
-    prompt.insert("1.0", ROLE + "\n\n" + question)
+    prompt.insert("1.0", question)
 
     status = tk.StringVar(value=f"等待最多 {wait_seconds // 60} 分钟。")
     controls = ttk.Frame(frame)
@@ -194,13 +191,14 @@ def main(argv=None):
         question = data.decode("utf-8-sig").strip()
         if not question or len(question) > MAX_PROMPT or len(data) == MAX_PROMPT * 4 + 3:
             raise AdvisorError(f"请提供非空的自然语言问题，最多 {MAX_PROMPT} 字。")
-        question = request_text(question, level, args.phase)
         if args.mode == "api":
-            reply = ask_api(question)
-        elif args.mode == "web":
-            reply = ask_browser(question, args.wait_seconds)
+            reply = ask_api(question, level, args.phase)
         else:
-            reply = ask_agy(question, args.wait_seconds)
+            question = request_text(question, level, args.phase)
+            if args.mode == "web":
+                reply = ask_browser(question, args.wait_seconds)
+            else:
+                reply = ask_agy(question, args.wait_seconds)
         if len(reply) > MAX_REPLY:
             raise AdvisorError("顾问回复过长。请缩小问题后重试。")
     except (AdvisorError, BridgeError, OSError, ValueError, ImportError) as exc:

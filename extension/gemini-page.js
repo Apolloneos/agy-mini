@@ -47,7 +47,7 @@
       const button = find(selectors);
       if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true" && !stopButton()) {
         button.click();
-        for (let check = 0; check < 10; check++) {
+        for (let check = 0; check < 30; check++) {
           await new Promise((resolve) => setTimeout(resolve, 100));
           if (!input.isConnected || !(input.value ?? input.innerText).trim() || stopButton()) {
             return {ok: true};
