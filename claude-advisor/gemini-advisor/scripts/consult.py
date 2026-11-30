@@ -1,10 +1,12 @@
 """Natural-language Gemini consultation for Claude Code."""
 
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 from urllib import error, request
 import webbrowser
@@ -20,6 +22,60 @@ GEMINI_WEB = "https://gemini.google.com/app"
 
 class AdvisorError(Exception):
     pass
+
+
+IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+MAX_IMAGE = 10_000_000
+MAX_TOTAL = 20_000_000
+MAX_COUNT = 4
+SCREENSHOT_SCRIPT = (
+    "Add-Type -AssemblyName System.Drawing; Add-Type -AssemblyName System.Windows.Forms; "
+    "$b=[System.Windows.Forms.SystemInformation]::VirtualScreen; "
+    "$bmp=New-Object System.Drawing.Bitmap($b.Width,$b.Height); "
+    "$g=[System.Drawing.Graphics]::FromImage($bmp); "
+    "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); "
+    "$p=Join-Path $env:TEMP ('agy-shot-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff')+'.png'); "
+    "$bmp.Save($p,[System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $bmp.Dispose(); $p"
+)
+
+
+def capture_screen():
+    try:
+        result = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-Command", SCREENSHOT_SCRIPT],
+            capture_output=True, text=True, timeout=30, check=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (subprocess.SubprocessError, OSError) as failure:
+        raise AdvisorError("截屏失败（需要 Windows PowerShell 与桌面会话）。") from failure
+    last = result.stdout.strip().splitlines()
+    if not last or not last[-1].strip():
+        raise AdvisorError("截屏没有产出文件。请在有桌面的会话中使用 --screenshot。")
+    return Path(last[-1].strip())
+
+
+def collect_images(paths, screenshot, encode):
+    images, total = [], 0
+    if screenshot:
+        paths = [capture_screen()] + list(paths)
+    for path in paths:
+        mime = IMAGE_MIME.get(path.suffix.lower())
+        if mime is None:
+            raise AdvisorError(f"附件只支持 png/jpg/jpeg/webp 图片：{path}")
+        try:
+            data = path.read_bytes()
+        except OSError:
+            raise AdvisorError(f"附件图片不存在或不可读：{path}") from None
+        if not data or len(data) > MAX_IMAGE:
+            raise AdvisorError(f"附件图片为空或超过 10MB：{path}")
+        if len(images) >= MAX_COUNT or total + len(data) > MAX_TOTAL:
+            raise AdvisorError("图片附件最多 4 张，且合计不超过 20MB。")
+        total += len(data)
+        image = {"name": path.name, "mime": mime}
+        if encode:
+            image["b64"] = base64.b64encode(data).decode()
+        images.append(image)
+    return images
 
 
 def ask_api(question, level, phase):
@@ -166,6 +222,9 @@ def main(argv=None):
     parser.add_argument("--level", type=int, choices=LEVELS)
     parser.add_argument("--phase", choices=PHASES, default="route")
     parser.add_argument("--chat", help="agy 模式续接上一轮返回的对话路径；省略则新开对话")
+    parser.add_argument("--image", action="append", default=[], type=Path,
+                        help="附本地图片给顾问（png/jpg/jpeg/webp，可重复，≤4 张/≤20MB）")
+    parser.add_argument("--screenshot", action="store_true", help="截取全屏作为附图（CLI 报错现场等）")
     settings = parser.add_mutually_exclusive_group()
     settings.add_argument("--show-level", action="store_true")
     settings.add_argument("--set-level", type=int, choices=LEVELS)
@@ -174,6 +233,8 @@ def main(argv=None):
         parser.error("--wait-seconds must be between 60 and 480.")
     if args.chat and args.mode != "agy":
         parser.error("--chat 仅支持 agy 模式。")
+    if (args.image or args.screenshot) and args.mode == "api":
+        parser.error("api 模式暂不支持图片附件，请改用 agy 模式。")
     try:
         if args.set_level is not None:
             write_level(args.set_level)
@@ -198,11 +259,18 @@ def main(argv=None):
         if args.mode == "api":
             reply = ask_api(question, level, args.phase)
         else:
+            images = collect_images(args.image, args.screenshot, encode=args.mode == "agy")
+            if images:
+                names = "、".join(f"{img['name']}（{img['mime']}）" for img in images)
+                note = f"\n\n【附件】本条消息随图 {len(images)} 张：{names}。图片已与问题一并出现在输入框中，请直接观察分析；引用时可用文件名指代。"
+                if args.mode == "web":
+                    note = f"\n\n【附件】需手动把 {names} 粘贴进 Gemini 后再发送。"
+                question += note
             question = request_text(question, level, args.phase, resumed=bool(args.chat))
             if args.mode == "web":
                 reply = ask_browser(question, args.wait_seconds)
             else:
-                reply, chat = ask_agy(question, args.wait_seconds, args.chat)
+                reply, chat = ask_agy(question, args.wait_seconds, args.chat, images)
         if len(reply) > MAX_REPLY:
             raise AdvisorError("顾问回复过长。请缩小问题后重试。")
     except (AdvisorError, BridgeError, OSError, ValueError, ImportError) as exc:

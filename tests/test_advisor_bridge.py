@@ -59,6 +59,8 @@ def step(url, payload, key):
 
 
 def finish_ok(status, job, expect_result):
+    # the handler thread sets `finished` after flushing the response — wait, don't poll instantly
+    job.finished.wait(3)
     return (status == 200 or (status == 409 and job.finished.is_set())) and job.result == expect_result
 
 
@@ -126,6 +128,7 @@ def main():
     check("second server claim", code in (200, 409) and job2.claimed.is_set(), code)
     code, _ = step(f"http://127.0.0.1:{PORT+1}/advisor/finish",
                    {"reply": None, "error": "网页未响应"}, job2.finish_key)
+    job2.finished.wait(3)
     check("error report path works", code in (200, 409) and job2.finished.is_set(), code)
     check("error result flagged ok=False", job2.result == (False, "网页未响应", ""), job2.result)
 
@@ -152,6 +155,15 @@ def main():
                    {"reply": "x", "error": None, "chat": "/app/../../evil"}, job4.finish_key)
     check("malicious chat path rejected 400", code == 400 and not job4.finished.is_set(), code)
     server4.shutdown()
+
+    # images (multimodal advisor) ride along the claim payload
+    job5 = Consultation("Q5", None, "", [{"name": "shot.png", "mime": "image/png", "b64": "aGk="}])
+    server5 = make_advisor_server(job5, port=PORT + 4)
+    threading.Thread(target=server5.serve_forever, daemon=True).start()
+    code, body = step(f"http://127.0.0.1:{PORT+4}/advisor/claim", {}, job5.bootstrap)
+    check("claim delivers images", code == 200 and len(body["images"]) == 1
+          and body["images"][0]["name"] == "shot.png" and body["images"][0]["b64"] == "aGk=", body)
+    server5.shutdown()
 
     # ask_agy validates --chat shape before touching the browser
     from advisor_bridge import BridgeError, ask_agy

@@ -27,6 +27,39 @@
       'button[aria-label="停止"]', 'button[aria-label*="停止回覆"]']);
   }
 
+  const SEND_SELECTORS = ['button.send-button', 'button[data-test-id="send-button"]',
+    'button[aria-label="Send message" i]', 'button[aria-label="发送消息"]',
+    'button[aria-label="发送"]', 'button[aria-label="傳送訊息"]'];
+  function sendButton() { return find(SEND_SELECTORS); }
+  function sendReady() {
+    const button = sendButton();
+    return Boolean(button) && !button.disabled && button.getAttribute("aria-disabled") !== "true";
+  }
+
+  async function attach(payload) {
+    let image;
+    try { image = JSON.parse(payload); } catch { return {ok: false, error: "附件参数无效。"}; }
+    if (typeof image.b64 !== "string" || !image.b64) return {ok: false, error: "附件缺少图片数据。"};
+    const input = composer();
+    if (!input) return {ok: false, error: "没有找到 Gemini 输入框。"};
+    if (stopButton()) return {ok: false, error: "Gemini 还在回复，无法附加图片。"};
+    const bytes = Uint8Array.from(atob(image.b64), (char) => char.charCodeAt(0));
+    const file = new File([bytes], image.name || "image.png", {type: image.mime || "image/png"});
+    const thumbs = () => [...document.querySelectorAll("img")]
+      .filter((i) => /blob:|data:/.test(i.src) && i.getBoundingClientRect().width > 24).length;
+    const before = thumbs();
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.focus();
+    input.dispatchEvent(new ClipboardEvent("paste", {clipboardData: transfer, bubbles: true, cancelable: true}));
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      if (thumbs() > before && sendReady()) return {ok: true, name: file.name};
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return {ok: false, error: "图片未能附加到输入框（缩略图或发送按钮未就绪）。可能是页面拦截了合成粘贴或上传超时。"};
+  }
+
   async function send(text) {
     const input = composer();
     if (!input) return {ok: false, error: "没有找到 Gemini 输入框，请先登录或打开聊天。"};
@@ -40,13 +73,9 @@
     }
 
     // The page enables Send asynchronously when its contenteditable updates.
-    const selectors = ['button.send-button', 'button[data-test-id="send-button"]',
-      'button[aria-label="Send message" i]', 'button[aria-label="发送消息"]',
-      'button[aria-label="发送"]', 'button[aria-label="傳送訊息"]'];
     for (let attempt = 0; attempt < 12; attempt++) {
-      const button = find(selectors);
-      if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true" && !stopButton()) {
-        button.click();
+      if (sendReady() && !stopButton()) {
+        sendButton().click();
         for (let check = 0; check < 30; check++) {
           await new Promise((resolve) => setTimeout(resolve, 100));
           if (!input.isConnected || !(input.value ?? input.innerText).trim() || stopButton()) {
@@ -123,6 +152,9 @@
     const current = conversation();
     if (expected && norm(current) !== norm(expected)) {
       return {ok: false, error: "Gemini 已切换对话，已停止接收本次回复。"};
+    }
+    if (operation === "advisor-attach") {
+      return await attach(value);
     }
     if (operation === "advisor-ready" || operation === "advisor-send") {
       if (!expected && !freshChat()) {

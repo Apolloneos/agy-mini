@@ -59,7 +59,8 @@ async function webpage(operation, text = "", conversation = null) {
     if (!reply?.result?.ok) throw new Error(reply?.result?.error || "无法读取 Gemini 网页。");
     return reply.result;
   } catch (error) {
-    if (operation !== "advisor-send" && /frame|access|navigat/i.test(error.message)) {
+    if (operation !== "advisor-send" && operation !== "advisor-attach" &&
+        /frame|access|navigat/i.test(error.message)) {
       return {waiting: "net"}; // 页面未就绪或正被浏览器错误页占用
     }
     throw error;
@@ -101,7 +102,7 @@ async function ensureActive(key) {
   }
 }
 
-async function consult(question, requestedAccount, key, chatPath) {
+async function consult(question, requestedAccount, key, chatPath, images = []) {
   let target;
   if (chatPath) {
     if (!/^\/(?:u\/\d+\/)?(?:app|chat)\/[\w.\-]{1,120}$/.test(chatPath.replace(/\/+$/, ""))) {
@@ -150,6 +151,12 @@ async function consult(question, requestedAccount, key, chatPath) {
   if (Date.now() >= readyUntil) throw new Error(describeReady(chatPath, tally, reloads));
 
   await ensureActive(key);
+  for (let index = 0; index < images.length; index++) {
+    const image = images[index];
+    show(`正在附加第 ${index + 1}/${images.length} 张图片：${image.name}…`);
+    await webpage("advisor-attach", JSON.stringify(image), conversation);
+    await sleep(400); // 让页面完成上传状态迁移再叠下一张
+  }
   await webpage("advisor-send", question, conversation);
   show("顾问问题已发送，正在等待 Gemini 网页生成回复。");
 
@@ -198,7 +205,7 @@ async function run() {
     finishKey = job.finishKey;
     byId("advisor-question").textContent = job.question;
     byId("advisor-prompt").hidden = false;
-    const reply = await consult(job.question, job.account, finishKey, job.chatPath || null);
+    const reply = await consult(job.question, job.account, finishKey, job.chatPath || null, job.images || []);
     if (cancelled) throw new Error("已取消顾问等待。");
     let chat = "";
     try {

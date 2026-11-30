@@ -35,4 +35,6 @@ python -B "${CLAUDE_SKILL_DIR}/scripts/consult.py" --mode agy --level 2 --phase 
 AGY_QUESTION
 ```
 
-只有 PowerShell 时，将问题写入临时 UTF-8 文件，再用 `--prompt-file` 传给同一脚本。标准输出是建议正文。官方 API 模式使用已配置的 `AGY_GEMINI_API_KEY` 和 `AGY_GEMINI_MODEL`，与网页用量分开。
+只有 PowerShell 时，将问题写入临时 UTF-8 文件，再用 `--prompt-file` 传给同一脚本。标准输出是建议正文。官方 API 模式使用已配置的 `AGY_GEMINI_API_KEY` 和 `AGY_GEMINI_MODEL`，与网页用量分开（api 模式不支持图片附件）。
+
+报错现场难以文字化时附图咨询：命令加 `--screenshot`（全屏截图，适合 CLI 卡住现场）或 `--image <路径>`（可重复；png/jpg/jpeg/webp，≤4 张、合计 ≤20MB）。agy 模式由扩展把图片注入输入框随问题同发；`--chat` 续接时顾问仍可引用先前附件。图片与问题同样发送给 Google，截屏前留意画面中的敏感信息。

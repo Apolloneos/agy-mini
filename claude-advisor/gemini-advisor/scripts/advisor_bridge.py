@@ -29,10 +29,11 @@ def valid_chat_path(value):
 
 
 class Consultation:
-    def __init__(self, text, account=None, chat_path=None):
+    def __init__(self, text, account=None, chat_path=None, images=None):
         self.text = text
         self.account = account
         self.chat_path = chat_path or ""
+        self.images = images or []
         self.bootstrap = secrets.token_urlsafe(32)
         self.finish_key = secrets.token_urlsafe(32)
         self.claimed = threading.Event()
@@ -102,7 +103,8 @@ def make_advisor_server(job, port=PORT):
                     job.extension = origin
                     job.claimed.set()
                     return self.respond(200, {"question": job.text, "finishKey": job.finish_key,
-                                              "account": job.account, "chatPath": job.chat_path})
+                                              "account": job.account, "chatPath": job.chat_path,
+                                              "images": job.images})
                 if not job.claimed.is_set() or origin != job.extension or job.finished.is_set():
                     return self.respond(409, {"error": "本次顾问任务无法再提交。"})
                 if self.path == "/advisor/active":
@@ -126,10 +128,8 @@ def make_advisor_server(job, port=PORT):
                 except (ValueError, UnicodeError):
                     return self.respond(400, {"error": "顾问回复内容或长度无效。"})
                 job.result = result
-                try:
-                    return self.respond(200, {"ok": True})
-                finally:
-                    job.finished.set()
+                job.finished.set()  # commit before ack: a lost response must not strand the waiter
+                return self.respond(200, {"ok": True})
 
     class AdvisorServer(ThreadingHTTPServer):
         # Windows address reuse can let two local processes bind the same port.
@@ -155,13 +155,13 @@ def open_browser(url):
     raise BridgeError(f"未找到 {browser}。请安装浏览器或用 AGY_ADVISOR_BROWSER 指定已装扩展的浏览器。")
 
 
-def ask_agy(question, wait_seconds, chat_path=None):
+def ask_agy(question, wait_seconds, chat_path=None, images=None):
     account = os.environ.get("AGY_ADVISOR_ACCOUNT", "").strip()
     if account and not re.fullmatch(r"[0-9]{1,3}", account):
         raise BridgeError("AGY_ADVISOR_ACCOUNT 需要填写 Gemini 地址里 /u/ 后的数字。")
     if chat_path and not valid_chat_path(chat_path):
         raise BridgeError("--chat 需要上一轮回复末尾 [[AGY_CHAT]] 返回的对话路径，形如 /app/<id> 或 /u/0/app/<id>。")
-    job = Consultation(question, account or None, chat_path)
+    job = Consultation(question, account or None, chat_path, images or [])
     started = time.monotonic()
     try:
         server = make_advisor_server(job)
