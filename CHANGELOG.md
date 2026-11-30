@@ -3,7 +3,8 @@
 ## Unreleased
 
 - SKILL.md 固化省 token 协作纪律（续接优先、回复字数预算、同争点不重复 consult、大探索走链路①摘要落盘）。
-- 新增 `tools/probe-attach.js`：多模态 M1 探针，验证程序化图片注入（input.files+change 主路线 / 合成 paste 备路线）与上传完成的缩略图信号。
+- 新增 `tools/probe-attach.js`：多模态 M1 探针，验证程序化图片注入与上传完成信号。
+- **M1 实测结论（DevTools 探针 + 同对话人工上传双重验收）**：页面常态 DOM 无 `input[type=file]`（主路线 A 作废）；合成 paste（isTrusted=false + DataTransfer File）注入成功并出现 blob 缩略图；`--chat` 续接对话中，顾问准确读出手动上传图片的字符串与色块布局。M2 拍板：attach_image 仅走合成 paste，须「缩略图出现 + 发送按钮可用」双条件后再填文本发送；确认框含缩略图预览；回传区分 `user_denied` / `attach_failed` / `attached:true`。待实测：3-10MB 大图上传期间的按钮禁用行为。
 
 ## v0.5.3 — 2026-11-30
 
