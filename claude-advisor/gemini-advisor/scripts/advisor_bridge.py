@@ -115,7 +115,7 @@ def make_advisor_server(job, port=PORT):
                     if not isinstance(data, dict):
                         raise ValueError
                     reply, error, chat = data.get("reply"), data.get("error"), data.get("chat")
-                    if chat is not None and not valid_chat_path(chat):
+                    if chat and not valid_chat_path(chat):
                         raise ValueError
                     if isinstance(reply, str) and 0 < len(reply.strip()) <= MAX_REPLY and error is None:
                         result = (True, reply.strip(), chat or "")

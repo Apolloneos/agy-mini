@@ -183,7 +183,7 @@ async function run() {
     } catch {
       // 标签页信息不可得时按无续接句柄交付，不影响本次建议本身。
     }
-    await broker("/finish", finishKey, {reply, chat});
+    await broker("/finish", finishKey, chat ? {reply, chat} : {reply});
     show(chat ? "Gemini 的建议已交回 Claude Code。同任务可带该对话继续追问。"
       : "Gemini 的建议已交回 Claude Code。");
   } catch (error) {
