@@ -91,7 +91,15 @@ agy-mini/
 ├── claude-advisor/
 │   └── gemini-advisor/            # Claude Code /gemini-advisor 技能目录
 ├── demo-project/                  # 验收示例项目（内置 add 函数 bug）
+├── tests/                         # 回环协议回归测试（免联网、免浏览器）
 └── AGENTS.md                      # 面向编码 Agent 的迁移指南
+```
+
+本地验证两条链路的服务端协议（无需打开浏览器）：
+
+```text
+python tests/test_local_tools.py     # 文件工具链路 28 项
+python tests/test_advisor_bridge.py  # 顾问桥协议 16 项
 ```
 
 ## 常见问题

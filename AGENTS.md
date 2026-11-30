@@ -19,6 +19,7 @@
 | `claude-advisor/gemini-advisor/` | 技能源：`scripts/consult.py`（入口）、`advisor_bridge.py`（一次性网页顾问桥 `127.0.0.1:8766`）、`delegation.py`（档位管理） |
 | `demo-project/` | 验收示例项目（内置 `add` 函数种子 bug） |
 | `Setup-Windows.ps1` / `Setup-Windows.cmd` | Windows 安装脚本 |
+| `tests/` | 回环协议回归测试（`python tests/test_local_tools.py`、`python tests/test_advisor_bridge.py`，免联网免浏览器） |
 | `README.md` | 人类阅读文档 |
 
 - **发布纪律**：迁移包仅包含程序、文档与演示文件；严禁包含运行日志、配对码、账号、密钥或项目私有文件。
