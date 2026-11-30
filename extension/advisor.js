@@ -5,6 +5,10 @@ const READY_MS = 65_000;
 const STABLE_MS = 2_600;
 const byId = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const normPath = (url) => {
+  try { return new URL(url).pathname.replace(/^\/u\/\d+/, "").replace(/\/+$/, ""); }
+  catch { return ""; }
+};
 let tabId = null;
 let cancelled = false;
 let completed = false;
@@ -83,26 +87,48 @@ async function ensureActive(key) {
   }
 }
 
-async function consult(question, requestedAccount, key) {
-  const conversationTab = await chrome.tabs.create({url: await geminiStart(requestedAccount), active: true});
-  tabId = conversationTab.id;
+async function consult(question, requestedAccount, key, chatPath) {
+  let target;
+  if (chatPath) {
+    if (!/^\/(?:u\/\d+\/)?(?:app|chat)\/[\w.\-]{1,120}$/.test(chatPath.replace(/\/+$/, ""))) {
+      throw new Error("续接的对话路径格式无效，请改为新开一次咨询。");
+    }
+    target = GEMINI + chatPath.replace(/^\//, "").replace(/\/+$/, "");
+  } else {
+    target = await geminiStart(requestedAccount);
+  }
+  const wanted = normPath(target);
+  let reused = null;
+  if (chatPath) {
+    const tabs = await chrome.tabs.query({url: GEMINI + "*"});
+    reused = tabs.find((tab) => normPath(tab.url) === wanted) || null;
+  }
+  if (reused) {
+    tabId = reused.id;
+    await chrome.tabs.update(reused.id, {active: true});
+  } else {
+    const conversationTab = await chrome.tabs.create({url: target, active: true});
+    tabId = conversationTab.id;
+  }
   byId("advisor-focus").disabled = false;
   byId("advisor-cancel").disabled = false;
-  show("正在打开一个新的 Gemini 对话。如果网页要求登录，请正常登录。");
+  show(chatPath ? "正在回到上一次的 Gemini 对话。如果网页要求登录，请正常登录。"
+    : "正在打开一个新的 Gemini 对话。如果网页要求登录，请正常登录。");
+  let conversation = chatPath ? wanted : null;
   const readyUntil = Date.now() + READY_MS;
   while (Date.now() < readyUntil) {
-    if (!(await webpage("advisor-ready")).waiting) break;
+    if (!(await webpage("advisor-ready", "", conversation)).waiting) break;
     await sleep(600);
   }
   if (Date.now() >= readyUntil) {
-    throw new Error("Gemini 输入框未就绪。请确认当前浏览器配置已经登录，网页没有拦截或额度提示。");
+    throw new Error(chatPath ? "未能恢复到指定对话。请确认该 Gemini 对话仍存在，或改为新开一次咨询。"
+      : "Gemini 输入框未就绪。请确认当前浏览器配置已经登录，网页没有拦截或额度提示。");
   }
 
   await ensureActive(key);
-  await webpage("advisor-send", question);
+  await webpage("advisor-send", question, conversation);
   show("顾问问题已发送，正在等待 Gemini 网页生成回复。");
 
-  let conversation = null;
   let stable = "";
   let since = 0;
   const deadline = Date.now() + WAIT_MS;
@@ -148,10 +174,18 @@ async function run() {
     finishKey = job.finishKey;
     byId("advisor-question").textContent = job.question;
     byId("advisor-prompt").hidden = false;
-    const reply = await consult(job.question, job.account, finishKey);
+    const reply = await consult(job.question, job.account, finishKey, job.chatPath || null);
     if (cancelled) throw new Error("已取消顾问等待。");
-    await broker("/finish", finishKey, {reply});
-    show("Gemini 的建议已交回 Claude Code。");
+    let chat = "";
+    try {
+      const done = await chrome.tabs.get(tabId);
+      chat = (new URL(done.url).pathname.match(/^\/(?:u\/\d+\/)?(?:app|chat)\/[\w.\-]{1,120}/) || [""])[0];
+    } catch {
+      // 标签页信息不可得时按无续接句柄交付，不影响本次建议本身。
+    }
+    await broker("/finish", finishKey, {reply, chat});
+    show(chat ? "Gemini 的建议已交回 Claude Code。同任务可带该对话继续追问。"
+      : "Gemini 的建议已交回 Claude Code。");
   } catch (error) {
     const message = String(error.message || error).slice(0, 1_000);
     if (finishKey) await broker("/finish", finishKey, {error: message}).catch(() => {});

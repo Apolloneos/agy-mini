@@ -106,12 +106,13 @@
   }
 
   globalThis.agyGeminiPage = async (operation, value, expected) => {
+    const norm = (path) => (path || "").replace(/^\/u\/\d+/, "").replace(/\/+$/, "");
     const current = conversation();
-    if (expected && current !== expected) {
+    if (expected && norm(current) !== norm(expected)) {
       return {ok: false, error: "Gemini 已切换对话，已停止接收本次回复。"};
     }
     if (operation === "advisor-ready" || operation === "advisor-send") {
-      if (!freshChat()) {
+      if (!expected && !freshChat()) {
         return {ok: false, error: "顾问标签页已进入其他对话，请重新发起顾问请求。"};
       }
       const waiting = loginRequired() || !composer();

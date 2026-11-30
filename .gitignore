@@ -9,7 +9,8 @@ __pycache__/
 .env
 .env.*
 _test/
-workspace/
+tests/workspace*/
+tests/outside-target/
 *.zip
 
 # Windows

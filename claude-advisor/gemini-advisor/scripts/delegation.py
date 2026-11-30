@@ -77,13 +77,20 @@ def write_level(level):
             temporary.unlink(missing_ok=True)
 
 
-def request_text(question, level, phase):
+ANTI_ANCHOR = (
+    "本次咨询续接你在同一对话中的前几轮，你已看过自己的先前建议，无需再要求重述。"
+    "若新证据与之前的结论冲突，直接推翻原方案并说明原因；不要为保持一致而淡化差异。"
+)
+
+
+def request_text(question, level, phase, resumed=False):
     name, delegation = LEVELS[level]
     return (
         f"{ROLE}\n\n"
         f"---\n【问题与上下文】\n{question}\n---\n\n"
         f"【模式：{name}】{delegation}\n"
         f"{PHASES[phase]}\n"
-        f"{FOOTER}"
+        + (ANTI_ANCHOR + "\n" if resumed else "")
+        + FOOTER
     )
 

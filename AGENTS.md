@@ -61,6 +61,7 @@
 
 ### CLI 顾问链路冒烟（`127.0.0.1:8766`）
 - [ ] 在 Claude Code 中执行 `/gemini-advisor --level 2 请 Gemini 建议如何验证示例中的加法错误`，验证仅回传文本建议，且后续操作由 Claude Code 按原有权限执行。
+- [ ] 续接冒烟：用上一步回复末尾 `[[AGY_CHAT]]` 的路径执行 `consult.py --mode agy --chat <path> --phase decision`（问题只给新证据、不重述前情），确认消息发入同一 Gemini 对话且回复能承接上一轮。
 - [ ] 若该机有多个 Google 账号，确认打开的是用户想用的账号路线。
 
 没有可用登录或模型时，明确报告哪一步未验收，不要伪造验收结果。

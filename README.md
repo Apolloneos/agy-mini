@@ -9,6 +9,23 @@ Agy Mini connects your signed-in Gemini web session to local project files throu
 
 </details>
 
+## 为什么做 Agy Mini
+
+订阅 Google AI Pro 后，出现了一个很现实的额度错位：
+
+- **Antigravity 额度吃紧**：高强度编码时，Agent 额度很快见底。
+- **AI Studio 赠金另有用途**：Pro 附赠的 API 额度需要留给其他场景，不想消耗在日常开发流里。
+- **网页版额度长期闲置**：Gemini 网页版与 Antigravity 独立计量，日常纯聊天用不完，每月白白浪费。
+
+另一方面，网页版强模型的能力边界远不止闲聊。方案规划、疑难拍板、结果复核这类重推理任务，本质上只需要高质量的文本往返，未必非要走 API。
+
+Agy Mini 试图用最小代价把这份闲置额度接进本地工作流，提供两条零 API Key 的链路：
+
+1. **外脑顾问链路（`/gemini-advisor`）**：本地编码代理负责写代码和跑测试，遇到规划、决策、审查节点时，把上下文发给网页版 Gemini 征求意见。
+2. **本地文件链路**：通过浏览器扩展与本机回环 HTTP，让网页版 Gemini 直接读取和修改本地项目文件。
+
+名字里的 **Agy** 是 Antigravity 的缩写，**Mini** 意为轻量原型。它不打算取代现有编码工具，只解决一个具体问题：让用不完的网页模型，顺手分担一部分 Agent 工作。
+
 ## 两条独立链路
 
 - **链路① 侧边栏文件工具**：在 Gemini 网页侧边栏发任务 → Gemini 每轮返回一个白名单 JSON 动作（`list_files` / `read_file` / `search_text` / `create_file` / `replace_text` / `run_check` / `done`）→ 扩展调本机 HTTP 执行 → 结果自动回传。
@@ -50,7 +67,8 @@ Agy Mini connects your signed-in Gemini web session to local project files throu
 | `3` | 顾问主导 | 顾问按证据决定改什么、怎么验，本地执行者落实 |
 
 - 档位控制：`--level <1|2|3>` 单次覆盖；`--set-level` / `--show-level` 写入或查看本机默认档位（存于 `%LOCALAPPDATA%\AgyMini`）。
-- 备用模式：`--manual` 窗口手动收发；`--api` 走官方 Gemini API（独立计量）。
+- **会话续接**：`route` 咨询默认新开一个 Gemini 对话，回复末尾会带一行 `[[AGY_CHAT]] <path>`；同一任务后续 `decision` / `review` 加 `--chat <path>` 即回到同一对话继续问——Gemini 看得见自己上一轮的方案，无需重述前情，也省去重复的上下文开销。新任务或需要全新视角时省略 `--chat` 即可（不隐式复用，任务之间天然隔离）。
+- 备用模式：`--manual` 窗口手动收发；`--api` 走官方 Gemini API（独立计量）。`--chat` 仅 agy 模式支持。
 
 ### 环境变量
 

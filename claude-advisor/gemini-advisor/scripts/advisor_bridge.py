@@ -13,6 +13,7 @@ import time
 
 PORT = 8766
 MAX_REPLY = 24_000
+CHAT_RE = re.compile(r"^/(?:u/\d+/)?(?:app|chat)/[\w.\-]{1,120}/?$")
 BROWSER_PATHS = {
     "edge": Path("Microsoft/Edge/Application/msedge.exe"),
     "chrome": Path("Google/Chrome/Application/chrome.exe"),
@@ -23,10 +24,15 @@ class BridgeError(Exception):
     pass
 
 
+def valid_chat_path(value):
+    return isinstance(value, str) and bool(CHAT_RE.fullmatch(value))
+
+
 class Consultation:
-    def __init__(self, text, account=None):
+    def __init__(self, text, account=None, chat_path=None):
         self.text = text
         self.account = account
+        self.chat_path = chat_path or ""
         self.bootstrap = secrets.token_urlsafe(32)
         self.finish_key = secrets.token_urlsafe(32)
         self.claimed = threading.Event()
@@ -95,7 +101,8 @@ def make_advisor_server(job, port=PORT):
                     # Bind the result to the extension that redeemed the one-time capability.
                     job.extension = origin
                     job.claimed.set()
-                    return self.respond(200, {"question": job.text, "finishKey": job.finish_key, "account": job.account})
+                    return self.respond(200, {"question": job.text, "finishKey": job.finish_key,
+                                              "account": job.account, "chatPath": job.chat_path})
                 if not job.claimed.is_set() or origin != job.extension or job.finished.is_set():
                     return self.respond(409, {"error": "本次顾问任务无法再提交。"})
                 if self.path == "/advisor/active":
@@ -107,11 +114,13 @@ def make_advisor_server(job, port=PORT):
                     data = json.loads(self.rfile.read(size))
                     if not isinstance(data, dict):
                         raise ValueError
-                    reply, error = data.get("reply"), data.get("error")
+                    reply, error, chat = data.get("reply"), data.get("error"), data.get("chat")
+                    if chat is not None and not valid_chat_path(chat):
+                        raise ValueError
                     if isinstance(reply, str) and 0 < len(reply.strip()) <= MAX_REPLY and error is None:
-                        result = (True, reply.strip())
+                        result = (True, reply.strip(), chat or "")
                     elif isinstance(error, str) and 0 < len(error.strip()) <= 1_000 and reply is None:
-                        result = (False, error.strip())
+                        result = (False, error.strip(), "")
                     else:
                         raise ValueError
                 except (ValueError, UnicodeError):
@@ -146,11 +155,13 @@ def open_browser(url):
     raise BridgeError(f"未找到 {browser}。请安装浏览器或用 AGY_ADVISOR_BROWSER 指定已装扩展的浏览器。")
 
 
-def ask_agy(question, wait_seconds):
+def ask_agy(question, wait_seconds, chat_path=None):
     account = os.environ.get("AGY_ADVISOR_ACCOUNT", "").strip()
     if account and not re.fullmatch(r"[0-9]{1,3}", account):
         raise BridgeError("AGY_ADVISOR_ACCOUNT 需要填写 Gemini 地址里 /u/ 后的数字。")
-    job = Consultation(question, account or None)
+    if chat_path and not valid_chat_path(chat_path):
+        raise BridgeError("--chat 需要上一轮回复末尾 [[AGY_CHAT]] 返回的对话路径，形如 /app/<id> 或 /u/0/app/<id>。")
+    job = Consultation(question, account or None, chat_path)
     started = time.monotonic()
     try:
         server = make_advisor_server(job)
@@ -168,8 +179,8 @@ def ask_agy(question, wait_seconds):
         finally:
             server.shutdown()
             thread.join()
-    ok, text = job.result
+    ok, text, chat = job.result
     if not ok:
         raise BridgeError(text)
-    return text
+    return text, chat
 

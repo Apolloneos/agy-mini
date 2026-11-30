@@ -1,12 +1,18 @@
 """End-to-end test of Agy Mini local_tools.py over its loopback HTTP API."""
 
 import json
+import os
 import shutil
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+# Loopback must never travel through a system proxy (Windows registry proxies
+# such as Clash/v2ray would abort these connections with WinError 10053).
+os.environ["NO_PROXY"] = os.environ["no_proxy"] = "127.0.0.1,localhost"
 
 PACKAGE = Path(__file__).resolve().parents[1]
 WORK = Path(__file__).resolve().parent / "workspace"
@@ -36,21 +42,29 @@ def call(route, payload, token=TOKEN, origin=GOOD_ORIGIN):
         BASE + route, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers=headers, method="POST",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=60) as response:
-            return response.status, json.loads(response.read())
-    except urllib.error.HTTPError as error:
-        body = error.read()
+    for attempt in range(4):  # local stacks occasionally abort fresh loopback sockets
         try:
-            body = json.loads(body)
-        except ValueError:
-            pass
-        return error.code, body
+            with urllib.request.urlopen(req, timeout=60) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            body = error.read()
+            try:
+                body = json.loads(body)
+            except ValueError:
+                pass
+            return error.code, body
+        except (ConnectionAbortedError, ConnectionResetError):
+            if attempt == 3:
+                raise
+            time.sleep(0.25)
 
 
 def main():
+    global WORK
     if WORK.exists():
-        shutil.rmtree(WORK)
+        shutil.rmtree(WORK, ignore_errors=True)  # sync clients may briefly lock .pyc files
+    if WORK.exists():
+        WORK = WORK.parent / f"workspace-{os.getpid()}"
     shutil.copytree(PACKAGE / "demo-project", WORK)
 
     workspace = lt.Workspace()
@@ -152,9 +166,14 @@ def main():
     try:
         import _winapi
         outside = WORK.parent / "outside-target"
-        outside.mkdir(exist_ok=True)
+        shutil.rmtree(outside, ignore_errors=True)  # clear locks/locks from previous runs deterministically
+        outside.mkdir()
         (outside / "secret.txt").write_text("do not read\n", encoding="utf-8")
         link = WORK / "linkdir"
+        try:
+            os.rmdir(link)  # a stale junction rmdir's like an empty dir
+        except OSError:
+            pass
         _winapi.CreateJunction(str(outside), str(link))
         code, body = call("/action", {"action": "read_file", "path": "linkdir/secret.txt"})
         check("junction escape blocked", code == 400, body)

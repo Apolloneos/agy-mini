@@ -165,12 +165,15 @@ def main(argv=None):
     parser.add_argument("--wait-seconds", type=int, default=240)
     parser.add_argument("--level", type=int, choices=LEVELS)
     parser.add_argument("--phase", choices=PHASES, default="route")
+    parser.add_argument("--chat", help="agy 模式续接上一轮返回的对话路径；省略则新开对话")
     settings = parser.add_mutually_exclusive_group()
     settings.add_argument("--show-level", action="store_true")
     settings.add_argument("--set-level", type=int, choices=LEVELS)
     args = parser.parse_args(argv)
     if not 60 <= args.wait_seconds <= 480:
         parser.error("--wait-seconds must be between 60 and 480.")
+    if args.chat and args.mode != "agy":
+        parser.error("--chat 仅支持 agy 模式。")
     try:
         if args.set_level is not None:
             write_level(args.set_level)
@@ -191,20 +194,22 @@ def main(argv=None):
         question = data.decode("utf-8-sig").strip()
         if not question or len(question) > MAX_PROMPT or len(data) == MAX_PROMPT * 4 + 3:
             raise AdvisorError(f"请提供非空的自然语言问题，最多 {MAX_PROMPT} 字。")
+        chat = ""
         if args.mode == "api":
             reply = ask_api(question, level, args.phase)
         else:
-            question = request_text(question, level, args.phase)
+            question = request_text(question, level, args.phase, resumed=bool(args.chat))
             if args.mode == "web":
                 reply = ask_browser(question, args.wait_seconds)
             else:
-                reply = ask_agy(question, args.wait_seconds)
+                reply, chat = ask_agy(question, args.wait_seconds, args.chat)
         if len(reply) > MAX_REPLY:
             raise AdvisorError("顾问回复过长。请缩小问题后重试。")
     except (AdvisorError, BridgeError, OSError, ValueError, ImportError) as exc:
         sys.stderr.buffer.write((f"Agy Advisor: {exc}\n").encode("utf-8", errors="replace"))
         return 1
-    sys.stdout.buffer.write((reply + "\n").encode("utf-8"))
+    out = reply + ("\n\n[[AGY_CHAT]] " + chat if chat else "") + "\n"
+    sys.stdout.buffer.write(out.encode("utf-8"))
     return 0
 
 
