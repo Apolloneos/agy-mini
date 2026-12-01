@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **顾问三档协作机制重构（Claude Code + Codex 同步固化）**：
+  - 全档位确立「直传用户原话 + 客观事实、去诱导/禁喂预设选项、允许推翻本地思路」铁律，提升 Gemini 独立决策参与度。
+  - 三档升级为：`1 独立诊断`、`2 顾问定纲`、`3 顾问主导（默认）`。在默认 3 档下，Gemini 全程掌控项目、派发具体任务提示词与落实步骤，并撰写全部显示在用户屏幕上的文字（提问、结论与建议）；本地代理仅做纯执行与客观事实汇报，原样呈现用户文案。
+  - 仓库新增 `codex-advisor/gemini-advisor/`，将 Codex 技能源一并纳入版本管理（与 `claude-advisor/gemini-advisor/` 同步）。
 - SKILL.md 固化省 token 协作纪律（续接优先、回复字数预算、同争点不重复 consult、大探索走链路①摘要落盘）。
 - 新增 `tools/probe-attach.js`：多模态 M1 探针，验证程序化图片注入与上传完成信号。
 - **M1 实测结论（DevTools 探针 + 同对话人工上传双重验收）**：页面常态 DOM 无 `input[type=file]`（主路线 A 作废）；合成 paste（isTrusted=false + DataTransfer File）注入成功并出现 blob 缩略图；`--chat` 续接对话中，顾问准确读出手动上传图片的字符串与色块布局（Gemini 原生视觉，非 OCR 转述）。

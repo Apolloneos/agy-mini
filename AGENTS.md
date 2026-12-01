@@ -16,7 +16,8 @@
 |---|---|
 | `extension/` | 浏览器扩展源码 |
 | `local_tools.py` + `Start-Agy-Mini.cmd` | 网页文件工具服务（监听 `127.0.0.1:8765`） |
-| `claude-advisor/gemini-advisor/` | 技能源：`scripts/consult.py`（入口）、`advisor_bridge.py`（一次性网页顾问桥 `127.0.0.1:8766`）、`delegation.py`（档位管理） |
+| `claude-advisor/gemini-advisor/` | Claude Code 技能源：`scripts/consult.py`（入口）、`advisor_bridge.py`（一次性网页顾问桥 `127.0.0.1:8766`）、`delegation.py`（三档委托与提示词） |
+| `codex-advisor/gemini-advisor/` | Codex 技能源（与 Claude Code 同步三档机制，含 `agents/openai.yaml` 与 `references/consultation.md`） |
 | `demo-project/` | 验收示例项目（内置 `add` 函数种子 bug） |
 | `Setup-Windows.ps1` / `Setup-Windows.cmd` | Windows 安装脚本 |
 | `tests/` | 回环协议回归测试（`python tests/test_local_tools.py`、`python tests/test_advisor_bridge.py`，免联网免浏览器） |

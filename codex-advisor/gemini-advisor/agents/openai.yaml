@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gemini 顾问"
+  short_description: "Gemini 全程主导理解意图、派发指令并撰写用户回复，Codex 仅做纯客观执行与事实汇报"
+  default_prompt: "使用 $gemini-advisor 将我的原话直接交给 Gemini，由 Gemini 全程主导理解意图、派发任务给 Codex 执行，并由 Gemini 提供给我的结论与建议。"
